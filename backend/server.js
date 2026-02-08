@@ -1,14 +1,13 @@
 // server.js - HR Lite Backend with MongoDB Atlas
 
-// 1. Load environment variables FIRST
 require('dotenv').config();
 
-// Debug: Confirm .env is loaded
-console.log('Loaded MONGODB_URI:', process.env.MONGODB_URI || 'NOT FOUND');
-console.log('Loaded PORT:', process.env.PORT || 'Not set (default 5001)');
+// Debug env
+console.log('Loaded MONGODB_URI:', process.env.MONGODB_URI ? 'OK' : 'MISSING');
+console.log('Loaded PORT:', process.env.PORT || 5001);
 
 if (!process.env.MONGODB_URI) {
-  console.error('ERROR: MONGODB_URI is missing in .env file!');
+  console.error('ERROR: MONGODB_URI is missing in environment variables!');
   process.exit(1);
 }
 
@@ -18,16 +17,25 @@ const { MongoClient } = require('mongodb');
 
 const app = express();
 
-// Middleware
+// ─── CORS CONFIG ────────────────────────────────────────────────────────
 app.use(cors({
-  origin: ['http://localhost:5173', 'http://127.0.0.1:5173'], // allow frontend
-  methods: ['GET', 'POST', 'DELETE', 'PUT', 'OPTIONS'],
+  origin: [
+    true,                                                 // localhost / local dev
+    'https://*.vercel.app',                               // all Vercel domains (preview + production)
+    'https://hrms-lite-full-stack-git-main-sakshi-kumaris-projects-a14a2aa4.vercel.app', // your exact preview
+    'http://localhost:5173',                              // local Vite dev
+    'http://127.0.0.1:5173'                               // local variant
+  ],
+  methods: ['GET', 'POST', 'DELETE', 'PUT', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
   credentials: true,
+  optionsSuccessStatus: 204,
+  preflightContinue: false
 }));
+
 app.use(express.json());
 
-// MongoDB connection
+// ─── MONGODB CONNECTION ────────────────────────────────────────────────
 const uri = process.env.MONGODB_URI;
 const client = new MongoClient(uri);
 
@@ -46,6 +54,16 @@ async function connectDB() {
 
 connectDB();
 
+// ─── HEALTH CHECK ──────────────────────────────────────────────────────
+app.get('/health', (req, res) => {
+  res.status(200).json({
+    status: 'ok',
+    dbConnected: !!db,
+    uptime: process.uptime(),
+    environment: process.env.NODE_ENV || 'development'
+  });
+});
+
 // ─── TEST ROUTES ───────────────────────────────────────────────────────
 app.get('/', (req, res) => {
   res.json({
@@ -59,10 +77,9 @@ app.get('/api/test', (req, res) => {
   res.json({ message: 'API is working perfectly!' });
 });
 
-// ─── EMPLOYEE API ROUTES ───────────────────────────────────────────────
+// ─── EMPLOYEE ROUTES ───────────────────────────────────────────────────
 const getEmployeesCollection = () => db.collection('employees');
 
-// GET all employees
 app.get('/api/employees', async (req, res) => {
   try {
     const employees = await getEmployeesCollection().find({}).toArray();
@@ -73,7 +90,6 @@ app.get('/api/employees', async (req, res) => {
   }
 });
 
-// POST - Add new employee
 app.post('/api/employees', async (req, res) => {
   const { employee_id, full_name, email, department } = req.body;
 
@@ -110,7 +126,6 @@ app.post('/api/employees', async (req, res) => {
   }
 });
 
-// DELETE employee by employee_id
 app.delete('/api/employees/:employee_id', async (req, res) => {
   const { employee_id } = req.params;
 
@@ -128,17 +143,16 @@ app.delete('/api/employees/:employee_id', async (req, res) => {
   }
 });
 
-// ─── ATTENDANCE API ROUTES ─────────────────────────────────────────────
+// ─── ATTENDANCE ROUTES ─────────────────────────────────────────────────
 const getAttendanceCollection = () => db.collection('attendance');
 
-// GET attendance (all or filtered by employee_id)
 app.get('/api/attendance', async (req, res) => {
   try {
     const { employee_id } = req.query;
     const query = employee_id ? { employee_id } : {};
     const records = await getAttendanceCollection()
       .find(query)
-      .sort({ date: -1 }) // newest first
+      .sort({ date: -1 })
       .toArray();
     res.json(records);
   } catch (err) {
@@ -147,7 +161,6 @@ app.get('/api/attendance', async (req, res) => {
   }
 });
 
-// POST - Mark or update attendance
 app.post('/api/attendance', async (req, res) => {
   const { employee_id, date, status } = req.body;
 
@@ -163,7 +176,6 @@ app.post('/api/attendance', async (req, res) => {
     const existing = await getAttendanceCollection().findOne({ employee_id, date });
 
     if (existing) {
-      // Update existing record
       await getAttendanceCollection().updateOne(
         { _id: existing._id },
         { $set: { status, updatedAt: new Date() } }
@@ -171,7 +183,6 @@ app.post('/api/attendance', async (req, res) => {
       return res.json({ ...existing, status });
     }
 
-    // Create new record
     const newRecord = {
       employee_id,
       date,
@@ -193,9 +204,23 @@ app.post('/api/attendance', async (req, res) => {
 
 // ─── START SERVER ──────────────────────────────────────────────────────
 const PORT = process.env.PORT || 5001;
-app.listen(PORT, () => {
-  console.log(`🚀 Server is running on http://localhost:${PORT}`);
+
+// Explicitly bind to 0.0.0.0 for Railway/Render/cloud
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`🚀 Server is running on http://0.0.0.0:${PORT}`);
   console.log(`Test root:    http://localhost:${PORT}/`);
   console.log(`Employees API: http://localhost:${PORT}/api/employees`);
   console.log(`Attendance API: http://localhost:${PORT}/api/attendance`);
+});
+
+// Graceful shutdown (important for Railway)
+process.on('SIGTERM', () => {
+  console.log('SIGTERM received. Closing server...');
+  server.close(() => {
+    console.log('Server closed');
+    client.close().then(() => {
+      console.log('MongoDB connection closed');
+      process.exit(0);
+    });
+  });
 });
