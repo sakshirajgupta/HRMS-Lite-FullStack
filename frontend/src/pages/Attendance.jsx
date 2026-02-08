@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 
+// Use environment variable for API base URL (Vite convention)
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5001';
+
 export default function Attendance() {
   const [employees, setEmployees] = useState([]);
   const [attendanceRecords, setAttendanceRecords] = useState([]);
@@ -29,7 +32,7 @@ export default function Attendance() {
   const fetchEmployees = async () => {
     try {
       setLoadingEmployees(true);
-      const res = await fetch('http://localhost:5001/api/employees');
+      const res = await fetch(`${API_BASE}/api/employees`);
       if (!res.ok) throw new Error('Failed to load employees');
       const data = await res.json();
       setEmployees(data);
@@ -44,7 +47,7 @@ export default function Attendance() {
   const fetchAttendanceForEmployee = async (employeeId) => {
     try {
       setLoadingAttendance(true);
-      const res = await fetch(`http://localhost:5001/api/attendance?employee_id=${employeeId}`);
+      const res = await fetch(`${API_BASE}/api/attendance?employee_id=${employeeId}`);
       if (!res.ok) throw new Error('Failed to load attendance');
       const data = await res.json();
       setAttendanceRecords(data);
@@ -64,7 +67,6 @@ export default function Attendance() {
       return;
     }
 
-    // Client-side duplicate check (extra safety)
     const alreadyMarked = attendanceRecords.some(
       (r) => r.employee_id === selectedEmployeeId && r.date === date
     );
@@ -75,7 +77,7 @@ export default function Attendance() {
     }
 
     const newRecord = {
-      employee_id: selectedEmployeeId, // consistent with backend field name
+      employee_id: selectedEmployeeId,
       date,
       status,
     };
@@ -83,7 +85,7 @@ export default function Attendance() {
     setIsMarking(true);
 
     try {
-      const res = await fetch('http://localhost:5001/api/attendance', {
+      const res = await fetch(`${API_BASE}/api/attendance`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newRecord),
@@ -96,12 +98,11 @@ export default function Attendance() {
 
       const addedRecord = await res.json();
 
-      // Add to local state (optimistic update)
+      // Optimistic update
       setAttendanceRecords((prev) => [...prev, addedRecord]);
 
       toast.success(`Marked ${status} for ${selectedEmployee?.full_name || 'selected employee'}`);
 
-      // Clear form
       setDate('');
       setStatus('Present');
     } catch (err) {

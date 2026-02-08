@@ -1,6 +1,9 @@
 import { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 
+// Define base API URL from environment variable
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5001';
+
 export default function Employees() {
   const [employees, setEmployees] = useState([]);
   const [newEmployee, setNewEmployee] = useState({
@@ -20,7 +23,7 @@ export default function Employees() {
   const fetchEmployees = async () => {
     try {
       setLoading(true);
-      const res = await fetch('http://localhost:5001/api/employees');
+      const res = await fetch(`${API_BASE}/api/employees`);
       if (!res.ok) throw new Error('Failed to load employees');
       const data = await res.json();
       setEmployees(data);
@@ -36,7 +39,7 @@ export default function Employees() {
     setNewEmployee({ ...newEmployee, [e.target.name]: e.target.value });
   };
 
-  // Email validation regex (practical & good for real-world use)
+  // Email validation regex
   const validateEmail = (email) => {
     if (!email) return false;
     const regex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -46,13 +49,11 @@ export default function Employees() {
   const handleAddEmployee = async (e) => {
     e.preventDefault();
 
-    // Required fields check
     if (!newEmployee.employee_id || !newEmployee.full_name || !newEmployee.email) {
       toast.error('Employee ID, Full Name and Email are required');
       return;
     }
 
-    // Email validation — only on submit
     if (!validateEmail(newEmployee.email)) {
       toast.error('Please enter a valid email address');
       return;
@@ -61,7 +62,7 @@ export default function Employees() {
     setIsSubmitting(true);
 
     try {
-      const res = await fetch('http://localhost:5001/api/employees', {
+      const res = await fetch(`${API_BASE}/api/employees`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newEmployee),
@@ -76,7 +77,6 @@ export default function Employees() {
       setEmployees([...employees, added]);
       toast.success('Employee added successfully!');
 
-      // Reset form
       setNewEmployee({
         employee_id: '',
         full_name: '',
@@ -94,11 +94,14 @@ export default function Employees() {
     if (!window.confirm('Are you sure you want to delete this employee?')) return;
 
     try {
-      const res = await fetch(`http://localhost:5001/api/employees/${employee_id}`, {
+      const res = await fetch(`${API_BASE}/api/employees/${employee_id}`, {
         method: 'DELETE',
       });
 
-      if (!res.ok) throw new Error('Failed to delete');
+      if (!res.ok) {
+        const errData = await res.json();
+        throw new Error(errData.error || 'Failed to delete');
+      }
 
       setEmployees(employees.filter(emp => emp.employee_id !== employee_id));
       toast.success('Employee deleted successfully!');
@@ -181,7 +184,7 @@ export default function Employees() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200">
-                {employees.map(emp => (
+                {employees.map((emp) => (
                   <tr key={emp.employee_id}>
                     <td className="px-6 py-4">{emp.employee_id}</td>
                     <td className="px-6 py-4">{emp.full_name}</td>
